@@ -8,7 +8,9 @@ def _patch_django_context_for_py314():
     from django.template.context import BaseContext
 
     def __copy__(self):
-        duplicate = self.__class__()
+        # Same fix as Django 5.x: copy without calling __init__ (RequestContext needs a request).
+        duplicate = object.__new__(self.__class__)
+        duplicate.__dict__ = self.__dict__.copy()
         duplicate.dicts = self.dicts[:]
         return duplicate
 

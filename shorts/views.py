@@ -1,3 +1,9 @@
+"""Reader pages for short stories (simulizi fupi).
+
+  short_list    /shorts/           browse, search, filter by category, sort
+  short_detail  /shorts/<slug>/    read one short (counts a view)
+  short_like    like a short story
+"""
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -26,6 +32,7 @@ CATEGORY_FILTERS = [
 
 @require_http_methods(["GET"])
 def short_list(request):
+    """List published shorts with search, category filter and sorting."""
     query = request.GET.get("q", "").strip()
     category = request.GET.get("category", "").strip()
     sort = request.GET.get("sort", "newest").strip()
@@ -76,6 +83,7 @@ def short_list(request):
 
 @require_http_methods(["GET"])
 def short_detail(request, slug):
+    """Show one short story and count the view (once per reader)."""
     short_story = get_object_or_404(ShortStory, slug=slug, published=True)
     record_short_view(request, short_story)
 
@@ -98,6 +106,7 @@ def short_detail(request, slug):
 
 @require_http_methods(["POST"])
 def short_like(request, slug):
+    """Record a like, then return to the story."""
     short_story = get_object_or_404(ShortStory, slug=slug, published=True)
     toggle_short_like(request, short_story)
     return redirect("short_detail", slug=slug)

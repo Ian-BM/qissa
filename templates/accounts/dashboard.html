@@ -12,29 +12,48 @@
   </div>
 
   <div class="bg-surface dark:bg-surface border border-line dark:border-line rounded-xl p-5 mb-8">
-    <p class="text-xs font-medium text-muted dark:text-muted uppercase tracking-wide mb-2">Hali ya Akaunti</p>
+    <p class="text-xs font-medium text-muted dark:text-muted uppercase tracking-wide mb-2">Salio la Credits</p>
+    <div class="flex items-center justify-between gap-4 flex-wrap">
+      <p class="text-2xl font-bold text-ink dark:text-ink">{{ user.credit_balance }} <span class="text-sm font-medium text-muted">credits</span></p>
+      <a href="{% url 'buy_credits' %}" class="text-xs font-semibold bg-action hover:bg-action-hover text-on-action px-3 py-1.5 rounded-lg transition-colors">Nunua Credits</a>
+    </div>
+    <p class="text-xs text-muted mt-2">Credit 1 inafungua kitabu kimoja chote, milele.</p>
     {% if user.is_subscription_active %}
-      <div class="flex items-center justify-between gap-4 flex-wrap">
-        <div class="flex items-center gap-2">
-          <span class="flex items-center gap-1.5 text-sm font-semibold text-success dark:text-success bg-soft dark:bg-accent-soft px-3 py-1 rounded-full">
-            <span class="w-1.5 h-1.5 bg-action rounded-full"></span>
-            Premium
-          </span>
-          <span class="text-xs text-muted">hadi {{ user.subscription_expires_at|date:"d M Y H:i T" }}</span>
-        </div>
-        {% if renew_soon %}
-          <a href="{% url 'premium' %}" class="text-xs font-semibold bg-action hover:bg-action-hover text-on-action px-3 py-1.5 rounded-lg transition-colors">Renew</a>
-        {% endif %}
-      </div>
-    {% else %}
-      <div class="flex items-center justify-between gap-4 flex-wrap">
-        <span class="flex items-center gap-1.5 text-sm font-semibold text-muted dark:text-muted bg-soft dark:bg-surface px-3 py-1 rounded-full">
-          Bure
-        </span>
-        <a href="{% url 'premium' %}" class="text-xs font-semibold bg-action hover:bg-action-hover text-on-action px-3 py-1.5 rounded-lg transition-colors">Pata Premium →</a>
-      </div>
+      <p class="text-xs text-success dark:text-success mt-3">Premium yako ya zamani bado inafanya kazi hadi {{ user.subscription_expires_at|date:"d M Y H:i T" }}: unasoma vitabu vyote bila credits mpaka hapo.</p>
     {% endif %}
   </div>
+
+  <div class="mb-8">
+    <h2 class="text-base font-bold text-ink dark:text-ink mb-4">Maombi Yako ya Credits</h2>
+    {% if credit_requests %}
+      <ul class="space-y-2">
+        {% for req in credit_requests %}
+          <li class="flex items-start justify-between gap-4 bg-surface dark:bg-surface border border-line dark:border-line rounded-xl px-4 py-3 text-sm">
+            <div>
+              <p class="font-semibold text-ink dark:text-ink">Credits {{ req.credits }} · TZS {{ req.amount_display }}</p>
+              <p class="text-xs text-muted mt-0.5">{{ req.created_at|date:"d M Y H:i" }} · {{ req.reference }}</p>
+              {% if req.status == "APPROVED" and req.credits_granted != req.credits %}<p class="text-xs text-muted mt-0.5">Zilizoongezwa: credits {{ req.credits_granted }}</p>{% endif %}
+              {% if req.status == "REJECTED" and req.reject_reason %}<p class="text-xs text-danger mt-0.5">Sababu: {{ req.reject_reason }}</p>{% endif %}
+            </div>
+            <span class="text-xs font-semibold whitespace-nowrap {% if req.status == 'APPROVED' %}text-success{% elif req.status == 'REJECTED' %}text-danger{% else %}text-accent{% endif %}">{{ req.get_status_display }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-sm text-muted dark:text-muted">Bado hujatuma ombi. <a href="{% url 'buy_credits' %}" class="text-accent">Nunua credits</a>.</p>
+    {% endif %}
+  </div>
+
+  {% if unlocked_stories %}
+  <div class="mb-8">
+    <h2 class="text-base font-bold text-ink dark:text-ink mb-4">Vitabu Ulivyofungua</h2>
+    <div class="story-grid">
+      {% for story in unlocked_stories %}
+        {% include "pages/story_cards.html" with story=story %}
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
 
   {% if user.last_read_story %}
   <div class="mb-8">

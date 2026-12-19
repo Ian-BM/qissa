@@ -38,10 +38,11 @@ class HomepageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["stories"].number, 2)
 
-    def test_three_pricing_cards_and_no_obsolete_price(self):
-        response = self.client.get(reverse("premium"))
-        for price in ["1,000", "3,000", "7,000"]:
-            self.assertContains(response, price)
-        self.assertContains(response, "Chagua Mpango", count=4)  # title plus three CTAs
-        self.assertContains(response, "Thamani Bora")
-        self.assertNotContains(response, "5,000")
+    def test_credits_page_shows_price_quick_buttons_and_payment_number(self):
+        response = self.client.get(reverse("buy_credits"))
+        self.assertContains(response, "Nunua Credits")
+        self.assertContains(response, "TZS <span data-credit-total>1,000</span>", html=False)
+        for amount in (1, 3, 5, 10):
+            self.assertContains(response, f'data-credit-quick="{amount}"')
+        self.assertContains(response, "0621 932 919")
+        self.assertRedirects(self.client.get("/premium/"), reverse("buy_credits"))

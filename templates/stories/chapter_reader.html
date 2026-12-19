@@ -22,7 +22,7 @@
     <p class="text-sm font-semibold text-ink dark:text-muted text-center mb-4">Sura</p>
     <div class="flex flex-wrap justify-center gap-2">
       {% for story_chapter in chapters %}
-        {% if not story_chapter.is_locked or has_story_access %}
+        {% if story_chapter.order <= free_chapter_limit or has_story_access %}
           <a href="{% url 'chapter_reader' story_chapter.id %}"
             class="w-10 h-10 flex items-center justify-center rounded-lg text-sm font-semibold transition-colors {% if story_chapter.id == chapter.id %} bg-action {% else %} bg-ink hover:bg-action-hover dark:hover:bg-action-hover {% endif %} text-on-ink">
             {{ story_chapter.order }}
@@ -43,8 +43,8 @@
 
     {% if not has_story_access %}
       <p class="text-xs text-center text-muted dark:text-muted mt-3">
-        Sura zilizofungwa zinahitaji
-        <a href="{% url 'premium' %}" class="text-accent hover:text-accent font-medium">Premium</a>
+        Sura {{ free_chapter_limit|add:1 }} na zaidi zinafunguliwa kwa
+        <a href="{% url 'payment_page' chapter.story.id %}" class="text-accent hover:text-accent font-medium">credit 1</a>
       </p>
     {% endif %}
   </div>
@@ -129,10 +129,10 @@
           <path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"/>
         </svg>
       </div>
-      <h2 id="paywall-title" class="text-lg font-bold text-ink dark:text-ink mb-1">Sura hii ni ya Premium</h2>
-      <p class="text-sm text-muted dark:text-muted">Chagua mpango wa siku, wiki au mwezi uendelee kusoma.</p>
+      <h2 id="paywall-title" class="text-lg font-bold text-ink dark:text-ink mb-1">Sura hii imefungwa</h2>
+      <p class="text-sm text-muted dark:text-muted">Fungua kitabu chote kwa credit 1. Sura zote zitakuwa zako milele.</p>
     </div>
-    <a href="{% url 'premium' %}" class="block text-center bg-action hover:bg-action-hover text-on-action font-semibold py-3 rounded-xl mb-3">Chagua Mpango</a>
+    {% include "partials/unlock_button.html" with story=chapter.story %}
     <button type="button" onclick="hidePaywall()" class="w-full text-sm text-muted hover:text-muted dark:hover:text-muted py-2 transition-colors">
       Funga
     </button>

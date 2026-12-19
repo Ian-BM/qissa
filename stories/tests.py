@@ -58,3 +58,54 @@ class PaidViewCountingTests(TestCase):
 
         self.story.refresh_from_db()
         self.assertEqual(self.story.views, 1)
+
+
+class OwnerViewsNotCountedTests(TestCase):
+    """The owner's / staff's own reading must not inflate the statistics."""
+
+    def setUp(self):
+        from shorts.models import ShortStory
+
+        User = get_user_model()
+        self.reader = User.objects.create_user(phone="0712345678", name="Reader")
+        self.owner = User.objects.create_user(phone="+255621932919", name="Owner")
+        self.staff = User.objects.create_user(phone="0711111111", name="Staff")
+        self.staff.is_staff = True
+        self.staff.save(update_fields=["is_staff"])
+        self.story = Story.objects.create(title="Story", description="d", is_published=True)
+        self.free = Chapter.objects.create(story=self.story, title="One", content="x", order=1)
+        self.locked = Chapter.objects.create(
+            story=self.story, title="Five", content="x", order=5, is_locked=True)
+        self.short = ShortStory.objects.create(title="Short", content="x", published=True)
+
+    def open_everything_as(self, user):
+        StoryAccess.objects.get_or_create(user=user, story=self.story)
+        self.client.force_login(user)
+        self.client.get(reverse("chapter_reader", args=[self.free.id]))
+        self.client.get(reverse("chapter_reader", args=[self.locked.id]))
+        self.client.get(reverse("short_detail", args=[self.short.slug]))
+        for item in (self.story, self.free, self.short):
+            item.refresh_from_db()
+        return self.story.views, self.free.views, self.short.views
+
+    def test_owner_and_staff_are_not_counted_but_readers_are(self):
+        self.assertEqual(self.open_everything_as(self.owner), (0, 0, 0))
+        self.assertEqual(self.open_everything_as(self.staff), (0, 0, 0))
+        self.assertEqual(self.open_everything_as(self.reader), (1, 1, 1))
+
+    def test_owner_does_not_count_as_paywall_interest(self):
+        self.client.force_login(self.owner)
+        self.client.get(reverse("chapter_reader", args=[self.locked.id]), follow=True)
+        self.story.refresh_from_db()
+        self.assertEqual((self.story.locked_chapter_clicks, self.story.purchase_attempts), (0, 0))
+
+    def test_reset_metrics_command_zeroes_views(self):
+        from django.core.management import call_command
+
+        self.open_everything_as(self.reader)
+        call_command("reset_metrics", "--yes", verbosity=0)
+        for item in (self.story, self.free, self.short):
+            item.refresh_from_db()
+            self.assertEqual(item.views, 0)
+        self.assertTrue(StoryAccess.objects.filter(user=self.reader).exists())  # access kept
+        self.assertEqual(self.open_everything_as(self.reader), (1, 1, 1))       # counts again

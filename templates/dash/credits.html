@@ -1,0 +1,117 @@
+{% extends "dash/base.html" %}
+
+{% block dash_title %}Credits{% endblock %}
+
+{% block dash_content %}
+{% with input_style="padding:9px 12px;border-radius:10px;border:1px solid var(--dash-border);background:var(--dash-bg);color:var(--dash-heading);" %}
+<div class="dash-page-header">
+  <div>
+    <h1>Credits</h1>
+    <p>Hakiki malipo ya M-Pesa kwenye simu yako, kisha kubali au kataa. Credit 1 = TZS {{ credit_price }}.</p>
+  </div>
+</div>
+
+<div class="dash-grid-4" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+  <div class="dash-card dash-stat-card">
+    <span class="dash-stat-label">Yanayosubiri</span>
+    <span class="dash-stat-value">{{ totals.pending }}</span>
+  </div>
+  <div class="dash-card dash-stat-card">
+    <span class="dash-stat-label">Credits zilizotolewa</span>
+    <span class="dash-stat-value">{{ totals.credits_granted }}</span>
+    <span class="dash-stat-sub">Kutoka maombi yaliyokubaliwa</span>
+  </div>
+  <div class="dash-card dash-stat-card">
+    <span class="dash-stat-label">TZS zilizopokelewa</span>
+    <span class="dash-stat-value">TZS {{ totals.tzs_received_display }}</span>
+  </div>
+</div>
+
+<div class="dash-card" style="margin-bottom:24px;">
+  <form method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+    <select name="status" aria-label="Hali" style="{{ input_style }}">
+      <option value="ALL" {% if not status_filter %}selected{% endif %}>Yote</option>
+      {% for value, label in status_choices %}<option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <input type="text" name="q" value="{{ search }}" placeholder="Tafuta kwa namba ya simu au kumbukumbu" aria-label="Tafuta" style="flex:1;min-width:220px;{{ input_style }}">
+    <button type="submit" class="dash-btn dash-btn-primary">Tafuta</button>
+  </form>
+</div>
+
+<div class="dash-table-wrap" style="margin-bottom:24px;"><table class="dash-table">
+  <thead><tr><th>Tarehe</th><th>Namba</th><th>Credits</th><th>TZS</th><th>Kumbukumbu</th><th>Hali</th><th>Hatua</th></tr></thead>
+  <tbody>
+  {% for req in credit_requests %}
+    <tr>
+      <td>{{ req.created_at|date:"d M Y H:i" }}</td>
+      <td>{{ req.phone }}<br><span class="dash-stat-sub">{{ req.user.name }}</span></td>
+      <td>{{ req.credits }}{% if req.credits_granted is not None and req.credits_granted != req.credits %}<br><span class="dash-stat-sub">Zilizotolewa: {{ req.credits_granted }}</span>{% endif %}</td>
+      <td>{{ req.amount_display }}</td>
+      <td>{{ req.reference }}</td>
+      <td>
+        <span class="dash-badge {% if req.status == 'APPROVED' %}dash-badge-free{% else %}dash-badge-locked{% endif %}">{{ req.get_status_display }}</span>
+        {% if req.reject_reason %}<br><span class="dash-stat-sub">{{ req.reject_reason }}</span>{% endif %}
+        {% if req.decided_at %}<br><span class="dash-stat-sub">{{ req.decided_at|date:"d M H:i" }}</span>{% endif %}
+      </td>
+      <td>
+        {% if req.status == "PENDING" %}
+          <form method="post" action="{% url 'credit_request_approve' req.id %}" style="display:flex;gap:6px;align-items:center;margin-bottom:6px;" data-once>
+            {% csrf_token %}
+            <label class="sr-only" for="credits-{{ req.id }}">Credits za kutoa</label>
+            <input id="credits-{{ req.id }}" type="number" name="credits" min="1" max="100" value="{{ req.credits }}" required style="width:70px;{{ input_style }}">
+            <button type="submit" class="dash-btn dash-btn-primary dash-btn-sm">Kubali</button>
+          </form>
+          <form method="post" action="{% url 'credit_request_reject' req.id %}" style="display:flex;gap:6px;align-items:center;" data-once>
+            {% csrf_token %}
+            <label class="sr-only" for="reason-{{ req.id }}">Sababu</label>
+            <input id="reason-{{ req.id }}" type="text" name="reason" maxlength="200" placeholder="Sababu (si lazima)" style="width:150px;{{ input_style }}">
+            <button type="submit" class="dash-btn dash-btn-danger dash-btn-sm">Kataa</button>
+          </form>
+        {% else %}
+          <span class="dash-stat-sub">{{ req.decided_by.name|default:req.decided_by.phone }}</span>
+        {% endif %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="7">Hakuna maombi hapa.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{% if credit_requests.has_other_pages %}
+  <p style="margin-bottom:24px;">
+    {% if credit_requests.has_previous %}<a href="?status={{ status_filter|default:'ALL' }}&q={{ search|urlencode }}&page={{ credit_requests.previous_page_number }}">← Iliyopita</a>{% endif %}
+    Ukurasa {{ credit_requests.number }} / {{ credit_requests.paginator.num_pages }}
+    {% if credit_requests.has_next %}<a href="?status={{ status_filter|default:'ALL' }}&q={{ search|urlencode }}&page={{ credit_requests.next_page_number }}">Inayofuata →</a>{% endif %}
+  </p>
+{% endif %}
+
+<div class="dash-card">
+  <h2 style="margin-top:0;">Weka credits</h2>
+  <p class="dash-stat-sub">Mpe msomaji yeyote credits kwa mkono (weka namba hasi kuondoa). Inaandikwa kama marekebisho ya admin.</p>
+  <form method="post" action="{% url 'credits_adjust' %}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px;" data-once>
+    {% csrf_token %}
+    <div>
+      <label for="adjust-phone" class="dash-stat-label">Namba ya simu</label>
+      <input id="adjust-phone" name="phone" required placeholder="0712345678" style="{{ input_style }}">
+    </div>
+    <div>
+      <label for="adjust-credits" class="dash-stat-label">Credits</label>
+      <input id="adjust-credits" type="number" name="credits" required value="1" style="width:90px;{{ input_style }}">
+    </div>
+    <button type="submit" class="dash-btn dash-btn-primary">Weka credits</button>
+  </form>
+</div>
+{% endwith %}
+{% endblock %}
+
+{% block dash_extra_js %}
+<script>
+  // Disable the button after the first click (the server is idempotent anyway).
+  document.querySelectorAll("form[data-once]").forEach(function (form) {
+    form.addEventListener("submit", function () {
+      form.querySelectorAll("button[type=submit]").forEach(function (b) { b.disabled = true; });
+    });
+  });
+</script>
+{% endblock %}

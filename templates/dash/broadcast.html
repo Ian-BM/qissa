@@ -1,0 +1,49 @@
+{% extends "dash/base.html" %}
+
+{% block dash_title %}Arifa{% endblock %}
+
+{% block dash_content %}
+{% with input_style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--dash-border);background:var(--dash-bg);color:var(--dash-heading);" %}
+<div class="dash-page-header">
+  <div>
+    <h1>Tuma Arifa</h1>
+    <p>Ujumbe unaingia kwenye arifa za msomaji (/arifa/) na kwenye simu yake kama amewasha arifa.</p>
+  </div>
+</div>
+
+<div class="dash-card" style="max-width:640px;">
+  <form method="post" style="display:grid;gap:14px;" data-once>
+    {% csrf_token %}
+    <div>
+      <label for="title" class="dash-stat-label">Kichwa</label>
+      <input id="title" name="title" maxlength="120" required style="{{ input_style }}">
+    </div>
+    <div>
+      <label for="body" class="dash-stat-label">Ujumbe</label>
+      <textarea id="body" name="body" maxlength="1000" rows="4" style="{{ input_style }}"></textarea>
+    </div>
+    <div>
+      <label for="link" class="dash-stat-label">Kiungo (si lazima), mfano /story/jina-la-kitabu/</label>
+      <input id="link" name="link" maxlength="300" placeholder="/" style="{{ input_style }}">
+    </div>
+    <fieldset style="border:0;padding:0;margin:0;display:grid;gap:8px;">
+      <legend class="dash-stat-label">Tuma kwa</legend>
+      <label><input type="radio" name="target" value="all" checked> Wasomaji wote</label>
+      <label><input type="radio" name="target" value="one"> Namba moja:</label>
+      <input name="phone" placeholder="0712345678" aria-label="Namba ya simu" style="{{ input_style }}">
+    </fieldset>
+    <button type="submit" class="dash-btn dash-btn-primary">Tuma</button>
+  </form>
+</div>
+{% endwith %}
+{% endblock %}
+
+{% block dash_extra_js %}
+<script>
+  document.querySelectorAll("form[data-once]").forEach(function (form) {
+    form.addEventListener("submit", function () {
+      form.querySelectorAll("button[type=submit]").forEach(function (b) { b.disabled = true; });
+    });
+  });
+</script>
+{% endblock %}

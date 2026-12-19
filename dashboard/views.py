@@ -1,10 +1,35 @@
+"""Studio dashboard pages (/dashboard/...). Admins only.
+
+Sections in this file, top to bottom:
+  * Analytics home
+  * Stories and chapters: create, edit, publish, lock, reorder, delete
+  * Monetization and performance overviews
+  * Short stories: create, edit, publish, delete
+  * Drafts
+  * Access: manually unlock one story for one reader
+  * Premium: old manual plans (hidden from the menu; existing subscribers keep access)
+  * Credits: approve / reject credit requests, give credits by hand (bottom)
+  * Arifa: send a message to all readers or one phone number (bottom)
+
+Addresses are listed in dashboard/urls.py; numbers come from dashboard/analytics.py.
+"""
 from django.contrib import messages
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, F, Max, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
-from accounts.models import PremiumActivation, User
+from accounts.credits import (
+    CREDIT_PRICE_TZS,
+    CreditError,
+    admin_adjust,
+    approve_request,
+    credit_totals,
+    reject_request,
+)
+from accounts.models import CreditRequest, PremiumActivation, User
+from accounts.phone import PhoneValidationError, phone_lookup_variants
 from accounts.subscriptions import PLANS, activate_verified_subscription
 from core.utils import admin_required
 from dashboard.analytics import (
@@ -26,6 +51,9 @@ from stories.services import grant_story_access
 
 
 def _staff_check(request):
+
+
+    """Send non-staff users back to the homepage."""
     if not request.user.is_staff:
         return redirect("/")
     return None
@@ -33,6 +61,7 @@ def _staff_check(request):
 
 @admin_required
 def dashboard_home(request):
+    """Analytics home: headline numbers and charts."""
     redirect_resp = _staff_check(request)
     if redirect_resp:
         return redirect_resp
@@ -62,6 +91,7 @@ def dashboard_home(request):
 
 @admin_required
 def story_list(request):
+    """All long stories with likes, sales and revenue."""
     redirect_resp = _staff_check(request)
     if redirect_resp:
         return redirect_resp
@@ -81,6 +111,7 @@ def story_list(request):
 
 @admin_required
 def story_create(request):
+    """Form to add a new long story."""
     if request.method == "POST":
         form = StoryForm(request.POST, request.FILES)
         if form.is_valid():
@@ -94,6 +125,7 @@ def story_create(request):
 
 @admin_required
 def story_edit(request, story_id):
+    """Form to change a story's details."""
     story = get_object_or_404(Story, id=story_id)
     if request.method == "POST":
         form = StoryForm(request.POST, request.FILES, instance=story)
@@ -113,6 +145,7 @@ def story_edit(request, story_id):
 
 @admin_required
 def story_manage(request, story_id):
+    """One story's control page: chapters, locks and earnings."""
     story = get_object_or_404(
         Story.objects.annotate(
             chapter_count=Count("chapters"),
@@ -137,6 +170,7 @@ def story_manage(request, story_id):
 
 @admin_required
 def story_update_price(request, story_id):
+    """Change the one-off price of a story."""
     story = get_object_or_404(Story, id=story_id)
     if request.method == "POST":
         price = request.POST.get("price", "0").strip()
@@ -152,6 +186,7 @@ def story_update_price(request, story_id):
 @admin_required
 @require_http_methods(["POST"])
 def story_toggle_publish(request, story_id):
+    """Publish a story, or move it back to drafts."""
     story = get_object_or_404(Story, id=story_id)
     story.is_published = not story.is_published
     story.save(update_fields=["is_published"])
@@ -165,6 +200,7 @@ def story_toggle_publish(request, story_id):
 @admin_required
 @require_http_methods(["POST"])
 def story_delete(request, story_id):
+    """Delete a story and its chapters."""
     story = get_object_or_404(Story, id=story_id)
     title = story.title
     story.delete()
@@ -174,11 +210,13 @@ def story_delete(request, story_id):
 
 @admin_required
 def chapter_list(request, story_id):
+    """Old address; now simply opens the story's manage page."""
     return redirect("story_manage", story_id=story_id)
 
 
 @admin_required
 def chapter_create(request, story_id):
+    """Add a chapter; chapters past the free limit start locked."""
     story = get_object_or_404(Story, id=story_id)
     if request.method == "POST":
         form = ChapterForm(request.POST)
@@ -203,6 +241,7 @@ def chapter_create(request, story_id):
 
 @admin_required
 def chapter_edit(request, chapter_id):
+    """Change a chapter's title, text or order."""
     chapter = get_object_or_404(Chapter, id=chapter_id)
     if request.method == "POST":
         form = ChapterForm(request.POST, instance=chapter)
@@ -223,6 +262,7 @@ def chapter_edit(request, chapter_id):
 @admin_required
 @require_http_methods(["POST"])
 def chapter_toggle_lock(request, chapter_id):
+    """Lock or unlock a single chapter."""
     chapter = get_object_or_404(Chapter, id=chapter_id)
     chapter.is_locked = not chapter.is_locked
     chapter.save(update_fields=["is_locked"])
@@ -234,6 +274,7 @@ def chapter_toggle_lock(request, chapter_id):
 @admin_required
 @require_http_methods(["POST"])
 def chapter_bulk_lock(request, story_id):
+    """Lock or unlock several ticked chapters at once."""
     story = get_object_or_404(Story, id=story_id)
     chapter_ids = request.POST.getlist("chapter_ids")
     action = request.POST.get("action")
@@ -252,6 +293,7 @@ def chapter_bulk_lock(request, story_id):
 @admin_required
 @require_http_methods(["POST"])
 def chapter_delete(request, chapter_id):
+    """Delete a chapter and close the gap in the numbering."""
     chapter = get_object_or_404(Chapter, id=chapter_id)
     story = chapter.story
     title = chapter.title
@@ -266,6 +308,7 @@ def chapter_delete(request, chapter_id):
 @admin_required
 @require_http_methods(["POST"])
 def chapter_reorder(request, chapter_id):
+    """Move a chapter one place up or down."""
     chapter = get_object_or_404(Chapter, id=chapter_id)
     direction = request.POST.get("direction")
     story = chapter.story
@@ -303,6 +346,7 @@ def chapter_reorder(request, chapter_id):
 
 @admin_required
 def monetization_overview(request):
+    """Earnings per story."""
     redirect_resp = _staff_check(request)
     if redirect_resp:
         return redirect_resp
@@ -323,6 +367,7 @@ def monetization_overview(request):
 
 @admin_required
 def performance_overview(request):
+    """Views by story and by genre."""
     redirect_resp = _staff_check(request)
     if redirect_resp:
         return redirect_resp
@@ -339,6 +384,7 @@ def performance_overview(request):
 
 @admin_required
 def shorts_overview(request):
+    """All short stories."""
     redirect_resp = _staff_check(request)
     if redirect_resp:
         return redirect_resp
@@ -348,6 +394,7 @@ def shorts_overview(request):
 
 @admin_required
 def short_create(request):
+    """Form to add a short story."""
     redirect_resp = _staff_check(request)
     if redirect_resp:
         return redirect_resp
@@ -364,6 +411,7 @@ def short_create(request):
 
 @admin_required
 def short_edit(request, short_id):
+    """Form to change a short story."""
     redirect_resp = _staff_check(request)
     if redirect_resp:
         return redirect_resp
@@ -386,6 +434,7 @@ def short_edit(request, short_id):
 @admin_required
 @require_http_methods(["POST"])
 def short_toggle_publish(request, short_id):
+    """Publish a short, or move it back to draft."""
     short = get_object_or_404(ShortStory, id=short_id)
     short.published = not short.published
     short.save(update_fields=["published"])
@@ -397,6 +446,7 @@ def short_toggle_publish(request, short_id):
 @admin_required
 @require_http_methods(["POST"])
 def short_delete(request, short_id):
+    """Delete a short story."""
     short = get_object_or_404(ShortStory, id=short_id)
     title = short.title
     short.delete()
@@ -406,6 +456,7 @@ def short_delete(request, short_id):
 
 @admin_required
 def drafts_overview(request):
+    """Stories that are not published yet."""
     redirect_resp = _staff_check(request)
     if redirect_resp:
         return redirect_resp
@@ -415,6 +466,7 @@ def drafts_overview(request):
 
 @admin_required
 def unlock_chapter(request):
+    """Access page: pick a story and see which readers have it unlocked."""
     story_id = request.GET.get("story")
     selected_story = Story.objects.filter(id=story_id).first() if story_id else None
     users = User.objects.all().order_by("name", "phone")
@@ -439,6 +491,9 @@ def unlock_chapter(request):
 
 @admin_required
 def premium_activate(request):
+    """Manual Premium: find a reader by phone and activate a plan
+    after checking their M-Pesa payment yourself.
+    """
     redirect_resp = _staff_check(request)
     if redirect_resp:
         return redirect_resp
@@ -488,6 +543,7 @@ def premium_activate(request):
 
 @admin_required
 def premium_deactivate(request, user_id):
+    """Switch a reader's Premium off."""
     if request.method != "POST":
         return redirect("premium_activate")
     target_user = get_object_or_404(User, id=user_id)
@@ -499,6 +555,7 @@ def premium_deactivate(request, user_id):
 
 @admin_required
 def toggle_story_access(request, story_id, user_id):
+    """Give or remove one reader's access to one story."""
     if request.method != "POST":
         return redirect("unlock_chapter")
     story = get_object_or_404(Story, id=story_id)
@@ -514,3 +571,132 @@ def toggle_story_access(request, story_id, user_id):
         )
         messages.success(request, f"Activated {user.phone} for {story.title}.")
     return redirect(f"/dashboard/unlock/?story={story.id}")
+
+
+# ---------------------------------------------------------------------------
+# Credits: manual approval of M-Pesa payments
+# ---------------------------------------------------------------------------
+def _find_user_by_phone(phone):
+    try:
+        return User.objects.filter(phone__in=phone_lookup_variants(phone)).first()
+    except PhoneValidationError:
+        return None
+
+
+@admin_required
+@require_http_methods(["GET"])
+def credits_overview(request):
+    """/dashboard/credits/: requests with a status filter and search, plus totals."""
+    status_filter = request.GET.get("status", CreditRequest.PENDING).strip().upper()
+    search = request.GET.get("q", "").strip()
+
+    requests_qs = CreditRequest.objects.select_related("user", "decided_by")
+    if status_filter in {value for value, _label in CreditRequest.STATUS_CHOICES}:
+        requests_qs = requests_qs.filter(status=status_filter)
+    else:
+        status_filter = ""
+    if search:
+        requests_qs = requests_qs.filter(Q(phone__icontains=search) | Q(reference__icontains=search))
+
+    return render(
+        request,
+        "dash/credits.html",
+        {
+            "credit_requests": Paginator(requests_qs, 50).get_page(request.GET.get("page")),
+            "status_filter": status_filter,
+            "status_choices": CreditRequest.STATUS_CHOICES,
+            "search": search,
+            "totals": credit_totals(),
+            "credit_price": CREDIT_PRICE_TZS,
+        },
+    )
+
+
+@admin_required
+@require_http_methods(["POST"])
+def credit_request_approve(request, request_id):
+    """Approve with the credits the reader really paid for. Safe to click twice."""
+    try:
+        credits = int(request.POST.get("credits", ""))
+    except ValueError:
+        messages.error(request, "Weka idadi sahihi ya credits.")
+        return redirect("dashboard_credits")
+    try:
+        req, granted = approve_request(request_id, credits=credits, admin=request.user)
+    except CreditRequest.DoesNotExist:
+        messages.error(request, "Ombi halipo.")
+        return redirect("dashboard_credits")
+    except CreditError as exc:
+        messages.error(request, str(exc))
+        return redirect("dashboard_credits")
+    if granted:
+        messages.success(request, f"Credits {credits} zimeongezwa kwa {req.phone}.")
+    else:
+        messages.info(request, f"Ombi la {req.phone} lilishashughulikiwa ({req.get_status_display()}).")
+    return redirect("dashboard_credits")
+
+
+@admin_required
+@require_http_methods(["POST"])
+def credit_request_reject(request, request_id):
+    try:
+        req, rejected = reject_request(
+            request_id, admin=request.user, reason=request.POST.get("reason", "")
+        )
+    except CreditRequest.DoesNotExist:
+        messages.error(request, "Ombi halipo.")
+        return redirect("dashboard_credits")
+    if rejected:
+        messages.success(request, f"Ombi la {req.phone} limekataliwa.")
+    else:
+        messages.info(request, f"Ombi la {req.phone} lilishashughulikiwa ({req.get_status_display()}).")
+    return redirect("dashboard_credits")
+
+
+@admin_required
+@require_http_methods(["POST"])
+def credits_adjust(request):
+    """"Weka credits": give (or with a minus number, remove) credits by phone number."""
+    target = _find_user_by_phone(request.POST.get("phone", ""))
+    if not target:
+        messages.error(request, "Namba hii haijasajiliwa.")
+        return redirect("dashboard_credits")
+    try:
+        amount = int(request.POST.get("credits", ""))
+        target = admin_adjust(target, amount=amount, admin=request.user)
+    except ValueError as exc:  # CreditError is a ValueError too
+        messages.error(request, str(exc) if isinstance(exc, CreditError) else "Weka idadi sahihi ya credits.")
+        return redirect("dashboard_credits")
+    messages.success(request, f"Salio la {target.phone} sasa ni credits {target.credit_balance}.")
+    return redirect("dashboard_credits")
+
+
+# ---------------------------------------------------------------------------
+# Arifa: broadcast a message
+# ---------------------------------------------------------------------------
+@admin_required
+@require_http_methods(["GET", "POST"])
+def notifications_broadcast(request):
+    """Write a title and message; send to every reader or to one phone number."""
+    from notifications.services import broadcast
+
+    if request.method == "POST":
+        title = request.POST.get("title", "").strip()[:120]
+        body = request.POST.get("body", "").strip()[:1000]
+        link = request.POST.get("link", "").strip()
+        target = request.POST.get("target", "all")
+        if not title:
+            messages.error(request, "Weka kichwa cha ujumbe.")
+            return redirect("dashboard_broadcast")
+        if target == "one":
+            user = _find_user_by_phone(request.POST.get("phone", ""))
+            if not user:
+                messages.error(request, "Namba hii haijasajiliwa.")
+                return redirect("dashboard_broadcast")
+            recipients = User.objects.filter(pk=user.pk)
+        else:
+            recipients = User.objects.filter(is_active=True)
+        sent = broadcast(recipients, title=title, body=body, link=link)
+        messages.success(request, f"Ujumbe umetumwa kwa watu {sent}.")
+        return redirect("dashboard_broadcast")
+    return render(request, "dash/broadcast.html")

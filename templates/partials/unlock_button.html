@@ -1,0 +1,11 @@
+{# "Fungua kitabu kwa credit 1", or a link to buy credits when the balance is 0. Needs `story`. #}
+{% if user.credit_balance >= 1 %}
+  <form method="post" action="{% url 'story_unlock' story.id %}" class="mb-3">
+    {% csrf_token %}
+    <button type="submit" class="block w-full text-center bg-action hover:bg-action-hover text-on-action font-semibold py-3 rounded-xl">Fungua kitabu kwa credit 1</button>
+  </form>
+  <p class="text-xs text-center text-muted mb-3">Salio lako: credits {{ user.credit_balance }}</p>
+{% else %}
+  <a href="{% url 'buy_credits' %}" class="block text-center bg-action hover:bg-action-hover text-on-action font-semibold py-3 rounded-xl mb-3">Nunua Credits</a>
+  <p class="text-xs text-center text-muted mb-3">Huna credits bado. Credit 1 = kitabu 1.</p>
+{% endif %}

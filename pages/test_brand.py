@@ -32,7 +32,7 @@ class BrandPresentationTests(TestCase):
         self.assertNotIn('/static/favicon.svg', body)
 
     def test_public_auth_pricing_and_listing_pages_share_brand_assets(self):
-        for name in ['home', 'login', 'register', 'premium', 'stories_list', 'short_list']:
+        for name in ['home', 'login', 'register', 'buy_credits', 'stories_list', 'short_list']:
             with self.subTest(page=name):
                 self.assert_brand_head(self.client.get(reverse(name)))
 
@@ -52,8 +52,10 @@ class BrandPresentationTests(TestCase):
         self.assertContains(response, 'aria-modal="true"')
 
     def test_studio_and_management_pages_share_theme_and_favicon(self):
-        self.client.force_login(self.staff)
-        for name in ['dashboard_home', 'premium_activate', 'story_list', 'dashboard_shorts', 'story_create', 'short_create']:
+        from accounts.testing import login_admin
+
+        login_admin(self.client, self.staff)
+        for name in ['dashboard_home', 'dashboard_credits', 'premium_activate', 'story_list', 'dashboard_shorts', 'story_create', 'short_create']:
             with self.subTest(page=name):
                 response = self.client.get(reverse(name))
                 self.assert_brand_head(response)

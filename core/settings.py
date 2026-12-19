@@ -5,7 +5,12 @@ Django settings for core project.
 from pathlib import Path
 import os
 
+from core.env import load_env_file
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Read secrets from the local `.env` file (see core/env.py and .env.example).
+load_env_file(BASE_DIR / ".env")
 
 SECRET_KEY = os.environ.get(
     "DJANGO_SECRET_KEY",
@@ -41,6 +46,7 @@ INSTALLED_APPS = [
     "pages",
     "stories",
     "shorts",
+    "notifications",
     "dashboard.apps.DashboardConfig",
 ]
 
@@ -67,6 +73,7 @@ TEMPLATES = [
                 "django.template.context_processors.debug",
                 "django.template.context_processors.request",
                 "core.context_processors.admin_phones",
+                "notifications.context_processors.unread_notifications",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
             ],
@@ -124,7 +131,30 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# ---------------------------------------------------------------------------
+# Admins
+# ---------------------------------------------------------------------------
+# Phone numbers that may open the Studio dashboard (/dashboard/).
 ADMIN_PHONES = os.environ.get("ADMIN_PHONES", "0754938633").split(",")
+
+# Phone numbers whose own reading is NOT counted in views / reader statistics,
+# so the owner browsing the site does not inflate the numbers. Staff accounts
+# are always excluded as well. This list gives NO dashboard access.
+EXCLUDED_READER_PHONES = [
+    phone.strip()
+    for phone in os.environ.get(
+        "EXCLUDED_READER_PHONES", "0754938633,0621932919"
+    ).split(",")
+    if phone.strip()
+]
+
+# ---------------------------------------------------------------------------
+# Web Push (phone pop-ups). Make keys with: python manage.py generate_vapid_keys
+# Empty keys = no pop-ups; the /arifa/ inbox still works.
+# ---------------------------------------------------------------------------
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
+VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:admin@getqissa.com")
 
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "/"

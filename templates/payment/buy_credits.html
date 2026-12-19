@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Nunua Credits — Qissa{% endblock %}
+{% block content %}
+<div class="max-w-xl mx-auto px-4 sm:px-6 py-12 w-full">
+  <div class="text-center mb-8">
+    <div class="mb-5">{% include "partials/brand.html" %}<p class="text-xs text-accent mt-2">CREDITS</p></div>
+    <h1 class="text-3xl font-bold mb-3">Nunua Credits</h1>
+    <p class="text-sm text-muted dark:text-muted">Credit 1 = kitabu 1 = TZS {{ credit_price_display }}. Chagua kitabu chochote unachotaka; kitabu ulichofungua ni chako milele.</p>
+    {% if user.is_authenticated %}<p class="text-sm font-semibold mt-3">Salio lako: credits {{ user.credit_balance }}</p>{% endif %}
+  </div>
+
+  <form method="post" class="p-6 rounded-2xl border border-line dark:border-line bg-soft dark:bg-surface" data-credit-form data-price="{{ credit_price }}">
+    {% csrf_token %}
+    <h2 class="text-lg font-bold mb-4">1. Chagua idadi ya credits</h2>
+    <div class="grid grid-cols-4 gap-2 mb-3" role="group" aria-label="Idadi ya credits">
+      {% for amount in quick_amounts %}
+        <button type="button" data-credit-quick="{{ amount }}" class="py-2.5 rounded-xl border border-line dark:border-line bg-surface dark:bg-surface text-sm font-semibold hover:border-accent-line">{{ amount }}</button>
+      {% endfor %}
+    </div>
+    <label for="credits" class="block text-sm font-medium text-ink dark:text-muted mb-1.5">Au weka idadi yako</label>
+    <input type="number" id="credits" name="credits" min="1" max="{{ max_credits }}" value="1" required inputmode="numeric"
+      class="w-full px-3.5 py-2.5 rounded-lg border border-line dark:border-line bg-surface dark:bg-surface text-ink">
+    <p class="text-base font-bold mt-4">Jumla: TZS <span data-credit-total>{{ credit_price_display }}</span></p>
+
+    <h2 class="text-lg font-bold mt-8 mb-3">2. Lipa kwa M-Pesa</h2>
+    <ol class="list-decimal pl-5 text-sm space-y-3 text-ink dark:text-muted">
+      <li>Tuma jumla hiyo kwa M-Pesa namba <button type="button" id="credit-phone" data-phone="{{ payment_number }}" onclick="copyPhone('credit-phone')" class="text-accent font-bold">0621 932 919</button>.</li>
+      <li>Hifadhi ujumbe wa uthibitisho wa M-Pesa.</li>
+      <li>Jaza jina la aliyetuma au kumbukumbu ya muamala hapa chini, kisha tuma ombi.</li>
+    </ol>
+
+    <h2 class="text-lg font-bold mt-8 mb-3">3. Tuma ombi</h2>
+    <label for="reference" class="block text-sm font-medium text-ink dark:text-muted mb-1.5">Jina la aliyetuma au kumbukumbu ya muamala</label>
+    <input type="text" id="reference" name="reference" maxlength="100" required placeholder="mfano: QK12AB34CD au Asha Juma"
+      class="w-full px-3.5 py-2.5 rounded-lg border border-line dark:border-line bg-surface dark:bg-surface text-ink">
+    {% if user.is_authenticated %}
+      <p class="text-xs text-muted mt-2">Ombi litatumwa kwa namba ya akaunti yako: {{ user.phone }}</p>
+      <button type="submit" class="block w-full text-center bg-action hover:bg-action-hover text-on-action font-semibold text-sm rounded-xl px-4 py-3 mt-6">Tuma Ombi</button>
+    {% else %}
+      <a href="{% url 'login' %}?next={{ request.path|urlencode }}" class="block text-center bg-action hover:bg-action-hover text-on-action font-semibold text-sm rounded-xl px-4 py-3 mt-6">Ingia ili kutuma ombi</a>
+    {% endif %}
+  </form>
+
+  <div class="mt-8 text-sm text-muted dark:text-muted space-y-3">
+    <p>Credits huongezwa baada ya malipo kuthibitishwa. Utapata arifa zikiongezwa.</p>
+    <p>Sura 1 hadi 4 za kila kitabu na simulizi fupi zote ni bure.</p>
+    {% if user.is_authenticated %}<p><a href="{% url 'account_dashboard' %}" class="text-accent">Angalia maombi yako</a></p>{% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  var form = document.querySelector("[data-credit-form]");
+  if (!form) return;
+  var input = form.querySelector("#credits");
+  var total = form.querySelector("[data-credit-total]");
+  var price = parseInt(form.dataset.price, 10);
+  function update() {
+    var n = parseInt(input.value, 10);
+    total.textContent = n > 0 ? (n * price).toLocaleString("en-US") : "0";
+  }
+  form.querySelectorAll("[data-credit-quick]").forEach(function (btn) {
+    btn.addEventListener("click", function () { input.value = btn.dataset.creditQuick; update(); });
+  });
+  input.addEventListener("input", update);
+  update();
+})();
+</script>
+{% endblock %}

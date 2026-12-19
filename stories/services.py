@@ -1,3 +1,5 @@
+"""Giving a reader access to one whole story (manual unlocks from the dashboard).
+"""
 from decimal import Decimal
 
 from .models import Purchase, StoryAccess

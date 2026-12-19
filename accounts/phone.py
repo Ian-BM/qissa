@@ -1,3 +1,5 @@
+"""Phone number checks shared by sign-up and login.
+"""
 import re
 
 AFRICAN_COUNTRY_CALLING_CODES = {
@@ -15,6 +17,9 @@ class PhoneValidationError(ValueError):
 
 
 def normalize_phone(phone: str) -> str:
+
+
+    """Strip spaces, dashes and brackets; turn a leading 00 into +."""
     cleaned = re.sub(r"[\s\-()]+", "", (phone or "").strip())
     if cleaned.startswith("00"):
         cleaned = f"+{cleaned[2:]}"
@@ -22,6 +27,9 @@ def normalize_phone(phone: str) -> str:
 
 
 def validate_phone(phone: str) -> str:
+
+
+    """Return the cleaned number, or raise PhoneValidationError if it is not valid."""
     normalized = normalize_phone(phone)
 
     if re.fullmatch(r"0\d{8,12}", normalized):
@@ -42,6 +50,9 @@ def validate_phone(phone: str) -> str:
 
 
 def phone_lookup_variants(phone: str) -> list[str]:
+
+
+    """All spellings of the same number (0712... and +255712...), for lookups."""
     normalized = validate_phone(phone)
     variants = [normalized]
     if normalized.startswith("0"):
@@ -55,3 +66,4 @@ def phone_lookup_variants(phone: str) -> list[str]:
 
 # Backward-compatible alias used by models and tests.
 validate_african_phone = validate_phone
+

@@ -1,19 +1,40 @@
+"""Reader pages for long stories (simulizi ndefu).
+
+  story_detail    /story/<slug>/        cover, description and chapter list
+  story_react     like / dislike a story
+  chapter_reader  /chapter/<id>/        read one chapter (checks the lock)
+  payment_page    locked screen: "Fungua kitabu kwa credit 1"
+  story_unlock    POST: spend 1 credit to own the whole book
+
+Which chapters are locked is decided in stories/locking.py.
+View counting lives in stories/reader_stats.py.
+"""
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
-from .locking import FREE_CHAPTER_LIMIT, chapter_requires_unlock, user_has_chapter_access
-from .models import Chapter, Story, StoryAccess, StoryReaction
+from accounts.credits import CreditError, unlock_story
+
+from .locking import (
+    FREE_CHAPTER_LIMIT,
+    chapter_requires_unlock,
+    user_has_chapter_access,
+    user_owns_story,
+)
+from .models import Chapter, Story, StoryReaction
 from .reader_stats import (
     record_chapter_read,
     record_locked_chapter_click,
     record_purchase_attempt,
+    record_story_view,
 )
 
 
 @require_http_methods(["GET"])
 def story_detail(request, slug):
+    """The public page of one story: details, chapters and related stories."""
     story = get_object_or_404(
         Story.objects.select_related("category", "author").annotate(
             likes_count=Count("reactions", filter=Q(reactions__value=StoryReaction.LIKE)),
@@ -26,10 +47,7 @@ def story_detail(request, slug):
     )
 
     chapters = story.chapters.all()
-    has_story_access = request.user.is_authenticated and (
-        request.user.is_subscription_active()
-        or StoryAccess.objects.filter(user=request.user, story=story).exists()
-    )
+    has_story_access = user_owns_story(request.user, story)
     current_reaction = None
     if request.user.is_authenticated:
         current_reaction = (
@@ -78,6 +96,7 @@ def story_detail(request, slug):
 @login_required
 @require_http_methods(["POST"])
 def story_react(request, slug):
+    """Save the reader's like or dislike for a story (one per reader)."""
     story = get_object_or_404(Story, slug=slug)
     reaction = request.POST.get("reaction")
     if reaction not in {"like", "dislike"}:
@@ -95,19 +114,24 @@ def story_react(request, slug):
 @login_required
 @require_http_methods(["GET"])
 def chapter_reader(request, id):
+    """Show one chapter to a logged-in reader.
+
+    Locked chapters need Premium (or a manual grant); readers without it are
+    sent to the paywall. Also counts the read and remembers where the reader is.
+    """
     chapter = get_object_or_404(
         Chapter.objects.select_related("story", "story__category"),
         id=id,
     )
     story = chapter.story
 
-    # Lock check: Premium subscription first, falling back to a manual grant
+    # Lock check (stories/locking.py decides)
     if chapter_requires_unlock(chapter):
         if not user_has_chapter_access(request.user, chapter):
-            record_locked_chapter_click(story=story)
+            record_locked_chapter_click(story=story, user=request.user)
             return redirect("payment_page", story_id=story.id)
 
-        StoryAccess.mark_view_if_needed(user=request.user, story=story)
+        record_story_view(user=request.user, story=story)
 
     if request.user.is_authenticated:
         record_chapter_read(user=request.user, chapter=chapter)
@@ -127,12 +151,9 @@ def chapter_reader(request, id):
         .first()
     )
     chapters = Chapter.objects.filter(story=story).order_by("order")
-    has_story_access = request.user.is_authenticated and (
-        request.user.is_subscription_active()
-        or StoryAccess.objects.filter(user=request.user, story=story).exists()
-    )
+    has_story_access = user_owns_story(request.user, story)
     next_chapter_locked = bool(
-        next_chapter and next_chapter.is_locked and not has_story_access
+        next_chapter and chapter_requires_unlock(next_chapter) and not has_story_access
     )
 
     related = Story.objects.filter(
@@ -159,25 +180,22 @@ def chapter_reader(request, id):
             "chapters": chapters,
             "related": related,
             "share_text": share_text,
+            "has_story_access": has_story_access,
+            "free_chapter_limit": FREE_CHAPTER_LIMIT,
         },
     )
 
 @login_required
 @require_http_methods(["GET"])
 def payment_page(request, story_id):
+    """Locked screen: open the whole book for 1 credit, or go buy credits."""
     story = get_object_or_404(
         Story.objects.annotate(chapter_count=Count("chapters", distinct=True)),
         id=story_id,
     )
-    record_purchase_attempt(story=story)
-
-    remaining_chapters = max(story.chapter_count - FREE_CHAPTER_LIMIT, 0)
-    whatsapp_message = (
-        "Habari, nimelipa TSh 5,000 kwa Qissa Premium.\n"
-        f"Jina langu: {request.user.name}\n"
-        f"Namba yangu: {request.user.phone}\n"
-        "Hapa ni screenshot yangu:"
-    )
+    if user_owns_story(request.user, story):
+        return redirect("story_detail", slug=story.slug)
+    record_purchase_attempt(story=story, user=request.user)
 
     return render(
         request,
@@ -185,7 +203,23 @@ def payment_page(request, story_id):
         {
             "story": story,
             "free_chapter_limit": FREE_CHAPTER_LIMIT,
-            "remaining_chapters": remaining_chapters,
-            "whatsapp_message": whatsapp_message,
+            "remaining_chapters": max(story.chapter_count - FREE_CHAPTER_LIMIT, 0),
         },
     )
+
+
+@login_required
+@require_http_methods(["POST"])
+def story_unlock(request, story_id):
+    """Spend 1 credit on this book, then open its first locked chapter."""
+    story = get_object_or_404(Story, id=story_id, is_published=True)
+    try:
+        unlock_story(request.user, story)
+    except CreditError as exc:
+        messages.error(request, str(exc))
+        return redirect("buy_credits")
+
+    first_locked = story.chapters.filter(order__gt=FREE_CHAPTER_LIMIT).order_by("order").first()
+    if first_locked:
+        return redirect("chapter_reader", id=first_locked.id)
+    return redirect("story_detail", slug=story.slug)

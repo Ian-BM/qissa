@@ -16,7 +16,7 @@
     {% csrf_token %}
     {{ form.as_p }}
     {% if mode == "create" %}
-    <p style="font-size:0.85rem;color:var(--dash-text);">Chapters after #4 are locked by default. Change lock status after creation.</p>
+    <p style="font-size:0.85rem;color:var(--dash-text);">Sura 1 hadi 4 ni bure. Kuanzia sura 5 msomaji anafungua kitabu chote kwa credit 1.</p>
     {% endif %}
     <button type="submit" class="dash-btn dash-btn-primary">{% if mode == "create" %}Create Chapter{% else %}Save Chapter{% endif %}</button>
   </form>

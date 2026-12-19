@@ -1,4 +1,5 @@
-
+"""Top-level address book: sends each web address to the app that handles it.
+"""
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
@@ -14,6 +15,7 @@ urlpatterns = [
     path("", include("accounts.urls")),
     path("", include("stories.urls")),
     path("", include("shorts.urls")),
+    path("", include("notifications.urls")),
     path("dashboard/", include("dashboard.urls")),
 ]
 

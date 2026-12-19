@@ -1,3 +1,7 @@
+"""Numbers shown on the Studio dashboard (/dashboard/).
+
+Each function returns ready-to-display figures for one part of the dashboard.
+"""
 from datetime import timedelta
 from decimal import Decimal
 
@@ -10,11 +14,17 @@ from stories.models import ChapterRead, Purchase, Story, StoryCategory, StoryRea
 
 
 def get_platform_stats():
+
+
+    """Headline totals: stories, shorts, views, revenue, purchases."""
     stories = Story.objects.all()
     shorts = ShortStory.objects.filter(published=True)
     purchases = Purchase.objects.all()
 
-    total_revenue = purchases.aggregate(total=Sum("amount_paid"))["total"] or Decimal("0")
+    from accounts.credits import credit_totals
+
+    # Revenue = money received for approved credit purchases (1 credit = CREDIT_PRICE_TZS).
+    total_revenue = credit_totals()["tzs_received"]
     story_views = stories.aggregate(total=Sum("views"))["total"] or 0
     short_views = shorts.aggregate(total=Sum("views"))["total"] or 0
 
@@ -29,6 +39,9 @@ def get_platform_stats():
 
 
 def get_premium_stats():
+
+
+    """How many readers have Premium now and whose Premium ends this week."""
     from accounts.models import User
 
     now = timezone.now()
@@ -48,6 +61,9 @@ def get_premium_stats():
 
 
 def _annotated_stories():
+
+
+    """Stories with sales, revenue and like counts attached."""
     return Story.objects.annotate(
         sales_count=Count("purchases", distinct=True),
         revenue=Sum("purchases__amount_paid"),
@@ -56,6 +72,9 @@ def _annotated_stories():
 
 
 def get_story_leaderboards():
+
+
+    """Best performing story / short in each category of success."""
     stories = _annotated_stories().filter(is_published=True)
     best_views = stories.order_by("-views").first()
     best_revenue = stories.order_by("-revenue").first()
@@ -73,15 +92,26 @@ def get_story_leaderboards():
 
 
 def get_revenue_trend(days=14):
-    return list(
-        Purchase.objects.annotate(day=TruncDate("purchased_at"))
+    """TZS received from approved credit purchases per day, last `days` days with sales."""
+    from accounts.credits import CREDIT_PRICE_TZS
+    from accounts.models import CreditRequest
+
+    rows = list(
+        CreditRequest.objects.filter(status=CreditRequest.APPROVED)
+        .annotate(day=TruncDate("decided_at"))
         .values("day")
-        .annotate(total=Sum("amount_paid"), count=Count("id"))
+        .annotate(credits=Sum("credits_granted"), count=Count("id"))
         .order_by("-day")[:days]
     )[::-1]
+    for row in rows:
+        row["total"] = row["credits"] * CREDIT_PRICE_TZS
+    return rows
 
 
 def get_reader_growth(days=14):
+
+
+    """Number of purchases per day for the last `days` days."""
     rows = list(
         Purchase.objects.annotate(day=TruncDate("purchased_at"))
         .values("day")
@@ -92,6 +122,9 @@ def get_reader_growth(days=14):
 
 
 def get_category_performance():
+
+
+    """Views per genre (top 8)."""
     return list(
         StoryCategory.objects.annotate(
             story_count=Count("stories"),
@@ -102,6 +135,9 @@ def get_category_performance():
 
 
 def get_story_performance_chart():
+
+
+    """Views and sales for the 8 most viewed stories."""
     return list(
         _annotated_stories()
         .filter(is_published=True)
@@ -111,8 +147,13 @@ def get_story_performance_chart():
 
 
 def get_story_monetization(story: Story) -> dict:
+
+
+    """Everything about how one story earns: locks, clicks, sales, drop-off."""
     chapters = story.chapters.order_by("order")
-    locked_count = chapters.filter(is_locked=True).count()
+    from stories.locking import FREE_CHAPTER_LIMIT
+
+    locked_count = chapters.filter(order__gt=FREE_CHAPTER_LIMIT).count()
     unlocked_count = chapters.count() - locked_count
     purchase_count = story.purchases.count()
     revenue = story.purchases.aggregate(total=Sum("amount_paid"))["total"] or Decimal("0")

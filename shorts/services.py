@@ -1,19 +1,32 @@
+"""Helpers for short stories: counting views and likes, trending and related lists.
+"""
 from datetime import timedelta
 
 from django.db.models import F
 from django.utils import timezone
 
+from core.utils import is_excluded_reader
+
 from .models import ShortStory, ShortStoryLike, ShortStoryView
 
 
 def get_session_key(request):
+
+
+    """Identify a visitor who is not logged in, via their browser session."""
     if not request.session.session_key:
         request.session.create()
     return request.session.session_key
 
 
 def record_short_view(request, short_story):
-    """Record a unique view; increment counter only once per user/session."""
+    """Record a unique view; increment counter only once per user/session.
+
+    Admin / owner accounts are skipped so their browsing is not counted.
+    """
+    if is_excluded_reader(request.user):
+        return False
+
     if request.user.is_authenticated:
         _, created = ShortStoryView.objects.get_or_create(
             short_story=short_story,
@@ -33,6 +46,9 @@ def record_short_view(request, short_story):
 
 
 def user_has_liked(request, short_story):
+
+
+    """True when this reader (or visitor) already liked the short."""
     if request.user.is_authenticated:
         return ShortStoryLike.objects.filter(
             short_story=short_story, user=request.user
@@ -85,6 +101,9 @@ def get_trending_shorts(limit=5):
 
 
 def get_related_shorts(short_story, limit=3):
+
+
+    """Other shorts to suggest: same category first, then the newest."""
     related = list(
         ShortStory.objects.filter(published=True, category=short_story.category)
         .exclude(pk=short_story.pk)

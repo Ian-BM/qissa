@@ -1,113 +1,141 @@
 # Qissa deployment notes
 
-For the current editorial visual identity release, see [BRAND_IDENTITY.md](BRAND_IDENTITY.md).
+For the editorial visual identity release, see [BRAND_IDENTITY.md](BRAND_IDENTITY.md).
+For where each feature lives in the code, see [CODE_GUIDE.md](CODE_GUIDE.md).
 
-The homepage shows Simulizi Fupi before Simulizi Ndefu. Both reuse the existing
-story-card includes. Public story grids center every wrapped row with 160px maximum card widths,
-20px horizontal / 28px vertical gaps, 2:3 covers and two-line title space.
-Mobile cards shrink when necessary to fit two columns.
-Dashboard card layouts are unchanged.
+## Credits release (branch `credits-system`)
 
-## Plans and payments
+Premium plans and ClickPesa are replaced by manual, credit-based payments.
 
-| Identifier | Name | TZS | Duration |
-| --- | --- | ---: | --- |
-| daily | Kila Siku | 1,000 | 24 hours |
-| weekly | Kila Wiki | 3,000 | 7 days |
-| monthly | Kila Mwezi | 7,000 | 30 days |
+- **1 credit = 1 book = TZS 1,000** (`accounts/credits.py` → `CREDIT_PRICE_TZS`).
+- Readers choose credits on `/nunua-credits/` (`/premium/` redirects there), pay
+  by M-Pesa to 0621 932 919 and send a request. The admin approves it at
+  `/dashboard/credits/`. Approval is idempotent; the balance always equals the
+  ledger (`CreditTransaction`).
+- Chapters 1–4 of every long story are free. From chapter 5, 1 credit unlocks
+  the whole book for good (`StoryUnlock`). Short stories stay free.
+- **Grandfathered Premium:** anyone whose Premium subscription is still running
+  reads everything until it ends. No plans can be bought any more. The
+  subscription code and `/dashboard/premium/` remain, hidden from the menu.
+- Staff, `ADMIN_PHONES` and `EXCLUDED_READER_PHONES` (owner numbers) read free.
+- In-app notifications at `/arifa/` with a bell in the header, plus Web Push
+  pop-ups (PWA). Web push needs HTTPS (production has it). On iPhone it works
+  only after the reader adds the site to the Home Screen; `/arifa/` says so.
+- **Admin password:** readers still log in with a phone only. Admin accounts
+  (staff and `ADMIN_PHONES`) must pass a password step at `/login/nenosiri/`.
+  Without it no session is created and the dashboard stays closed. 5 wrong
+  passwords per 15 minutes per IP and per number lock the step.
+- ClickPesa is gone: the `payments` app, its pages, settings and the
+  `recheck_payments` cron entry. Remove that cron line on the server if it exists.
 
-`accounts/subscriptions.py` owns prices and durations. Pricing links select a
-plan and show the existing M-Pesa / WhatsApp instructions; they never activate
-Premium. There is no automated gateway or callback endpoint in this application.
+### New environment variables (`.env`)
 
-Staff must verify the actual M-Pesa amount and transaction reference before
-activating the corresponding plan at `/dashboard/premium/`. The server ignores
-browser amounts, validates plan identifiers and records the price, verifier,
-reference and access interval. References are normalized and unique, so retries
-cannot activate a payment twice, including reuse for a different reader or plan.
+| Name | Purpose |
+| --- | --- |
+| `VAPID_PUBLIC_KEY` | Web Push public key. Empty = inbox only, no pop-ups. |
+| `VAPID_PRIVATE_KEY` | Web Push private key. Keep secret. |
+| `VAPID_SUBJECT` | Contact for push services, default `mailto:admin@getqissa.com`. |
 
-New activations use timezone-aware timestamps. Renewals begin after existing
-active access, so they never shorten a purchased period. Every access check
-rejects subscriptions at the exact expiry timestamp without depending on cron.
-The existing `expire_subscriptions` command also supports these timestamps.
-Legacy date subscriptions retain their original values and remain valid through
-the entire previously purchased end date. No backfill changes their dates.
+`ADMIN_PHONES` and `EXCLUDED_READER_PHONES` are unchanged. `CLICKPESA_*` values
+are no longer read and can be deleted. Admin passwords are **never** in `.env`.
 
-## Migration and deployment
+### Migrations
 
-`accounts.0006_premium_plans` adds two nullable User timestamp columns and creates
-`PremiumActivation`. It does not delete, rename or rewrite existing records.
+All additive; nothing is deleted, renamed or rewritten:
+
+- `accounts.0007_credits`: `User.credit_balance` (default 0), `CreditRequest`,
+  `CreditTransaction`, `AdminLoginFailure`.
+- `stories.0013_storyunlock`: `StoryUnlock` with a unique (user, story) rule.
+- `notifications.0001_initial`: `Notification`, `PushSubscription`.
+
+If production ever ran the uncommitted ClickPesa build, it may have the
+migration records `accounts.0007_alter_premiumactivation_verified_by` and
+`payments.0001_initial`. They are harmless leftovers (the new
+`accounts.0007_credits` does not depend on them), but check with
+`showmigrations` first, as below. Leave the `payments_paymentattempt` table in place.
+
+### Deploy steps
 
 Use the environment-aware **gunicorn-qissa** service. Keep the competing
 `qissa.service` disabled; it omits `.env` and incorrectly selects SQLite.
 
-Before deployment, create a protected PostgreSQL custom-format backup with
-`pg_dump`, verify it with `pg_restore --list` and `pg_restore --file=/dev/null`,
-and retain the current commit and service definition for rollback. Use the
-existing server environment to configure PostgreSQL; never commit credentials.
+1. Back up first: create a protected PostgreSQL custom-format backup with
+   `pg_dump`, verify it with `pg_restore --list` and `pg_restore --file=/dev/null`,
+   and note the current commit (`git rev-parse HEAD`) for rollback.
 
-Then, from `/home/django_deploy/qissa`, as `django_deploy`:
+2. From `/home/django_deploy/qissa`, as `django_deploy`:
 
 ```sh
-set -a
-source .env
-set +a
-git pull --ff-only origin main
+set -a; source .env; set +a
+git fetch origin
+git status --short                      # must be empty; stop if the server has local edits
+git pull --ff-only origin main          # after credits-system is merged into main
+venv/bin/pip install -r requirements.txt   # adds pywebpush
 venv/bin/python manage.py check
+venv/bin/python manage.py showmigrations accounts stories notifications
 venv/bin/python manage.py migrate --plan
-# Inspect plan and verify backup before the next command.
-venv/bin/python manage.py migrate accounts 0006 --noinput
+# Inspect the plan and confirm the backup before the next command.
+venv/bin/python manage.py migrate --noinput
 venv/bin/python manage.py collectstatic --noinput
 ```
 
-As an administrator:
+3. Web Push keys, **once** (new keys later force every reader to switch pop-ups on again):
+
+```sh
+venv/bin/python manage.py generate_vapid_keys
+```
+
+   Paste the two printed lines into `.env` (add `VAPID_SUBJECT=` with your
+   contact address if you want a different one).
+
+4. Admin password for every admin number (asked twice, stored hashed):
+
+```sh
+venv/bin/python manage.py set_admin_password 0754938633
+```
+
+   Until this is done, that number cannot log in at all and the dashboard
+   shows the same instruction. Existing admin sessions stop opening the
+   dashboard after the deploy; log in again with the password.
+
+5. As an administrator:
 
 ```sh
 sudo systemctl restart gunicorn-qissa
 sudo systemctl status gunicorn-qissa --no-pager -l
 curl --fail --head https://getqissa.com/
-curl --fail https://getqissa.com/premium/
+curl --fail https://getqissa.com/nunua-credits/
+curl --fail --head https://getqissa.com/sw.js
 sudo journalctl -u gunicorn-qissa --since '5 minutes ago' --no-pager
 ```
 
-For an application rollback, return to the previous commit and restart
-`gunicorn-qissa`. Leave the additive migration and audit data in place; old code
-ignores the extra schema. Do not reverse migrations or restore an old database
-over newly created production data as a routine rollback.
+6. Remove the old `recheck_payments` cron line if it is there (`crontab -e`).
+   Do **not** run `reset_metrics` as part of this release.
+
+7. Smoke test: log in as admin (phone, then password), open
+   `/dashboard/credits/`; with a reader account send a 1-credit request, approve
+   it, unlock a book, check the bell and `/arifa/`.
+
+Check `/sw.js` reaches Django: nginx must not serve it as a static file. The
+default site config only serves `/static/` and `/media/`, which is correct.
+
+### Rollback
+
+Return to the previous commit, `pip install -r requirements.txt`, and restart
+`gunicorn-qissa`. Leave the new tables and columns in place; the old code
+ignores them. Credits bought while the new code ran stay in the ledger. Do not
+reverse migrations or restore an old database over new production data as a
+routine rollback.
 
 ## Validation
 
-The complete suite passes on the production Python 3.12 runtime: **28 tests**.
-This includes 17 new Premium/homepage tests. The old paid-view test fixture now
-explicitly marks its paid chapter locked, matching the access path it tests.
-Checks and migration consistency checks pass. A private staging database was
-used for tests and synthetic browser records.
+The full suite passes locally: **62 tests** (Python 3.14 with the fixed template
+context patch in `dashboard/apps.py`; production runs Python 3.12). New tests
+cover: unlock charges exactly once, no negative balance, approval is idempotent,
+ledger equals balance, admin login needs the password, readers cannot reach the
+dashboard, grandfathered Premium still works, push failures keep the inbox
+message and drop dead devices.
 
-Chrome checks at 375, 768 and 1440 pixels verified section order, card dimensions,
-2:3 aspect ratio, mobile wrapping, centered final rows, three pricing cards and
-no horizontal overflow. Daily plan selection displayed the server-owned price
-and manual payment instructions. The existing local Python 3.14 template-context
-compatibility issue is outside this release; validation uses production Python.
-
-## Files changed
-
-- `accounts/models.py`: precise expiry fields, legacy fallback, payment audit model.
-- `accounts/subscriptions.py`: immutable plan catalogue and idempotent staff activation.
-- `accounts/migrations/0006_premium_plans.py`: additive migration.
-- `accounts/test_subscriptions.py`: plan, expiry, renewal, verification and access tests.
-- `accounts/views.py`: timestamp-aware renewal reminder.
-- `accounts/management/commands/expire_subscriptions.py`: timestamp-aware expiry.
-- `dashboard/views.py`: verified plan activation and audit history context.
-- `dashboard/analytics.py`: timestamp-aware subscription metrics.
-- `pages/views.py`: validated plan selection and server-owned pricing context.
-- `pages/tests.py`: section order, visibility, filters, pagination and pricing tests.
-- `stories/tests.py`: correct locked paid-chapter fixture.
-- `templates/base.html`: scoped homepage grid and responsive pricing styles.
-- `templates/pages/home.html`: shorts first, compact shared cards, both listing links.
-- `templates/payment/premium.html`: three-tier pricing and manual checkout instructions.
-- `templates/payment/paywall.html`: shared plan-selection entry point.
-- `templates/stories/chapter_reader.html`: remove obsolete monthly checkout.
-- `templates/shorts/detail.html`: remove obsolete price copy.
-- `templates/accounts/dashboard.html`: precise expiry display.
-- `templates/dash/premium.html`: staff plan verification, timestamps and payment history.
-- `DEPLOYMENT.md`: release behavior, validation and deployment/rollback instructions.
+Checked in a browser on a copy of the local database: credits page (quick
+buttons and total), request on the account page, locked screen, unlock (balance
+5 → 4, chapters 5–6 open), inbox, light and dark mode, and 375px mobile width.

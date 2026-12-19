@@ -1,14 +1,30 @@
+"""General public pages.
+
+  home          /                   homepage: shorts, then long stories + filters
+  buy_credits   /nunua-credits/     choose credits, pay by M-Pesa, send a request
+  stories_list  /simulizi-ndefu/    all long stories with search
+"""
+from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.shortcuts import render
-from django.http import HttpResponseBadRequest
-from accounts.subscriptions import PLANS, get_plan
+from django.shortcuts import redirect, render
+
+from accounts.credits import (
+    CREDIT_PRICE_TZS,
+    MAX_CREDITS_PER_REQUEST,
+    PAYMENT_NUMBER,
+    CreditError,
+    create_request,
+)
 
 from shorts.models import ShortStory
 from stories.models import Story, StoryCategory, StoryReaction
 
 
 def _published_stories():
+
+
+    """Published stories with like and chapter counts attached."""
     return (
         Story.objects.filter(is_published=True)
         .select_related("category", "author")
@@ -25,6 +41,15 @@ GENRE_SLUGS = {"mapenzi", "drama", "kusisimua", "mzimu", "kampasi"}
 
 
 def home(request):
+
+
+    """Homepage. `?filter=` picks the order or genre:
+
+
+    mpya (newest), maarufu (most viewed) or a genre in GENRE_SLUGS.
+
+
+    """
     current_filter = request.GET.get("filter", "mpya").strip()
 
     stories = _published_stories()
@@ -61,17 +86,42 @@ def home(request):
     )
 
 
-def premium(request):
-    selected = None
-    if "plan" in request.GET:
+def buy_credits(request):
+    """/nunua-credits/: pick credits, pay by M-Pesa, then send a CreditRequest."""
+    if request.method == "POST":
+        if not request.user.is_authenticated:
+            return redirect(f"/login/?next={request.path}")
         try:
-            selected = get_plan(request.GET["plan"])
-        except ValueError as exc:
-            return HttpResponseBadRequest(str(exc))
-    return render(request, "payment/premium.html", {"plans": PLANS, "selected_plan": selected})
+            credits = int(request.POST.get("credits", ""))
+        except ValueError:
+            credits = 0
+        try:
+            create_request(request.user, credits=credits, reference=request.POST.get("reference"))
+        except CreditError as exc:
+            messages.error(request, str(exc))
+            return redirect("buy_credits")
+        messages.success(
+            request, "Ombi lako limepokelewa. Utapata arifa credits zikiongezwa."
+        )
+        return redirect("account_dashboard")
+
+    return render(
+        request,
+        "payment/buy_credits.html",
+        {
+            "credit_price": CREDIT_PRICE_TZS,
+            "credit_price_display": f"{CREDIT_PRICE_TZS:,}",
+            "max_credits": MAX_CREDITS_PER_REQUEST,
+            "quick_amounts": (1, 3, 5, 10),
+            "payment_number": PAYMENT_NUMBER,
+        },
+    )
 
 
 def stories_list(request):
+
+
+    """All published long stories, with search (?q=) and category filter."""
     query = request.GET.get("q", "").strip()
     category_slug = request.GET.get("category", "").strip()
 

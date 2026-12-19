@@ -35,7 +35,7 @@
     </div>
     <p class="text-center text-sm text-muted dark:text-muted mt-5">
       Huna akaunti?
-      <a href="{% url 'register' %}" class="text-accent dark:text-accent font-medium hover:underline">Jisajili bure</a>
+      <a href="{% url 'register' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}" class="text-accent dark:text-accent font-medium hover:underline">Jisajili bure</a>
     </p>
   </div>
 </div>

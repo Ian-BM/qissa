@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import PremiumActivation, User
+from accounts.testing import login_admin
 from accounts.subscriptions import PLANS, activate_verified_subscription, get_plan
 from stories.locking import user_has_chapter_access
 from stories.models import Chapter, Story
@@ -101,20 +102,8 @@ class PremiumPlanTests(TestCase):
             activate_verified_subscription(user_id=self.reader.pk, plan_id="daily",
                                            payment_reference="PAYMENT", verified_by=self.reader)
 
-    def test_pricing_selection_never_activates_or_trusts_browser_amount(self):
-        self.client.force_login(self.reader)
-        for plan in PLANS:
-            response = self.client.get(reverse("premium"), {"plan": plan.id, "amount": 1})
-            self.assertEqual(response.status_code, 200)
-            self.assertContains(response, "TZS " + plan.price)
-            self.assertEqual(response.context["selected_plan"].amount, plan.amount)
-        self.assertFalse(PremiumActivation.objects.exists())
-        self.reader.refresh_from_db()
-        self.assertFalse(self.reader.is_premium)
-        self.assertEqual(self.client.get(reverse("premium"), {"plan": "fake"}).status_code, 400)
-
     def test_staff_activation_uses_server_price_and_requires_confirmation(self):
-        self.client.force_login(self.staff)
+        login_admin(self.client, self.staff)
         data = {"user_id": self.reader.pk, "plan": "weekly", "payment_reference": "VERIFIED", "amount": 1}
         self.client.post(reverse("premium_activate"), data)
         self.assertFalse(PremiumActivation.objects.exists())

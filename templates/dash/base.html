@@ -21,7 +21,8 @@
         <a href="{% url 'dashboard_home' %}" class="{% if request.resolver_match.url_name == 'dashboard_home' %}active{% endif %}">Analytics</a>
         <a href="{% url 'story_list' %}" class="{% if 'story' in request.resolver_match.url_name or request.resolver_match.url_name == 'chapter_list' %}active{% endif %}">Stories</a>
         <a href="{% url 'dashboard_shorts' %}" class="{% if 'short' in request.resolver_match.url_name %}active{% endif %}">Short Stories</a>
-        <a href="{% url 'premium_activate' %}" class="{% if request.resolver_match.url_name == 'premium_activate' %}active{% endif %}">Premium</a>
+        <a href="{% url 'dashboard_credits' %}" class="{% if request.resolver_match.url_name == 'dashboard_credits' %}active{% endif %}">Credits</a>
+        <a href="{% url 'dashboard_broadcast' %}" class="{% if request.resolver_match.url_name == 'dashboard_broadcast' %}active{% endif %}">Arifa</a>
         <a href="{% url 'dashboard_monetization' %}" class="{% if request.resolver_match.url_name == 'dashboard_monetization' %}active{% endif %}">Monetization</a>
         <a href="{% url 'dashboard_drafts' %}" class="{% if request.resolver_match.url_name == 'dashboard_drafts' %}active{% endif %}">Drafts</a>
         <a href="{% url 'dashboard_performance' %}" class="{% if request.resolver_match.url_name == 'dashboard_performance' %}active{% endif %}">Performance</a>

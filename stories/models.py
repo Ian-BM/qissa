@@ -1,3 +1,15 @@
+"""Database tables for long stories.
+
+  StoryCategory  genre (Mapenzi, Drama, ...), used by the homepage filters
+  Story          a serialised story with cover, price and view counters
+  Chapter        one chapter of a story; chapters after FREE_CHAPTER_LIMIT are locked (stories/locking.py)
+  ChapterRead    which reader read which chapter (dashboard reader stats)
+  ChapterAccess  (legacy) access to a single chapter
+  StoryAccess    a reader's manual access to a whole story + view marker
+  StoryUnlock    a reader paid 1 credit and owns the whole book for good
+  StoryComment / StoryReaction   comments and likes/dislikes
+  Purchase / WriterEarning / PayoutRequest   per-story sales and author money
+"""
 import math
 import re
 
@@ -95,7 +107,9 @@ class Story(models.Model):
 
     @property
     def has_locked_chapters(self):
-        return any(chapter.is_locked for chapter in self.chapters.all())
+        from .locking import FREE_CHAPTER_LIMIT
+
+        return any(chapter.order > FREE_CHAPTER_LIMIT for chapter in self.chapters.all())
 
 
 class Chapter(models.Model):
@@ -157,6 +171,10 @@ class StoryAccess(models.Model):
 
     @classmethod
     def mark_view_if_needed(cls, *, user, story):
+        """Count one story view for this reader, the first time only.
+
+        Returns True when a view was added.
+        """
         marked = cls.objects.filter(
             user=user,
             story=story,
@@ -168,6 +186,23 @@ class StoryAccess(models.Model):
             return True
 
         return False
+
+
+class StoryUnlock(models.Model):
+    """A reader spent 1 credit on this story: every chapter, now and later, is theirs."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name="story_unlocks")
+    story = models.ForeignKey(Story, on_delete=models.CASCADE, related_name="unlocks")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "story"], name="one_unlock_per_reader_story")
+        ]
+
+    def __str__(self):
+        return f"{self.user} -> {self.story}"
 
 
 class StoryComment(models.Model):

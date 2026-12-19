@@ -1,3 +1,5 @@
+"""Addresses of the Studio dashboard pages (all start with /dashboard/).
+"""
 from django.urls import path
 
 from . import views
@@ -47,6 +49,11 @@ urlpatterns = [
         views.premium_deactivate,
         name="premium_deactivate",
     ),
+    path("credits/", views.credits_overview, name="dashboard_credits"),
+    path("credits/weka/", views.credits_adjust, name="credits_adjust"),
+    path("credits/<int:request_id>/approve/", views.credit_request_approve, name="credit_request_approve"),
+    path("credits/<int:request_id>/reject/", views.credit_request_reject, name="credit_request_reject"),
+    path("arifa/", views.notifications_broadcast, name="dashboard_broadcast"),
     path("monetization/", views.monetization_overview, name="dashboard_monetization"),
     path("performance/", views.performance_overview, name="dashboard_performance"),
     path("shorts/", views.shorts_overview, name="dashboard_shorts"),

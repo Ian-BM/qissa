@@ -1,3 +1,9 @@
+"""Database tables for short stories.
+
+  ShortStory      the story itself, with view and like counters
+  ShortStoryLike  who liked which short (stops double likes)
+  ShortStoryView  who viewed which short (so each reader counts once)
+"""
 import math
 import re
 
