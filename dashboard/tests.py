@@ -31,3 +31,8 @@ class ChangePasswordTests(TestCase):
     def test_reader_cannot_open(self):
         self.client.force_login(User.objects.create_user("0700000002", "Msomaji"))
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_four_digit_pin_allowed(self):
+        self.post("Qissa-admin-test-1", "1122")
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.check_password("1122"))

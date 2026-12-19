@@ -102,11 +102,10 @@ else:
         }
     }
 
+# Only admins have passwords. Owner choice: 4-digit PINs allowed; the login step locks after
+# 5 wrong tries per 15 minutes (accounts.views.admin_password_view).
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 4}},
 ]
 
 LANGUAGE_CODE = "sw"
