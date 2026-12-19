@@ -28,6 +28,7 @@
         <a href="{% url 'dashboard_performance' %}" class="{% if request.resolver_match.url_name == 'dashboard_performance' %}active{% endif %}">Performance</a>
         <a href="{% url 'unlock_chapter' %}" class="{% if request.resolver_match.url_name == 'unlock_chapter' %}active{% endif %}">Access</a>
         <div class="dash-nav-spacer"></div>
+        <a href="{% url 'admin_change_password' %}" class="{% if request.resolver_match.url_name == 'admin_change_password' %}active{% endif %}">Badili nenosiri</a>
         <a href="{% url 'home' %}">← Back to Site</a>
         <form method="post" action="{% url 'logout' %}" style="margin:0;">
           {% csrf_token %}

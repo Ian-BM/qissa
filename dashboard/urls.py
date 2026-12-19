@@ -54,6 +54,7 @@ urlpatterns = [
     path("credits/<int:request_id>/approve/", views.credit_request_approve, name="credit_request_approve"),
     path("credits/<int:request_id>/reject/", views.credit_request_reject, name="credit_request_reject"),
     path("arifa/", views.notifications_broadcast, name="dashboard_broadcast"),
+    path("nenosiri/", views.admin_change_password, name="admin_change_password"),
     path("monetization/", views.monetization_overview, name="dashboard_monetization"),
     path("performance/", views.performance_overview, name="dashboard_performance"),
     path("shorts/", views.shorts_overview, name="dashboard_shorts"),

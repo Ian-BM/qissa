@@ -700,3 +700,38 @@ def notifications_broadcast(request):
         messages.success(request, f"Ujumbe umetumwa kwa watu {sent}.")
         return redirect("dashboard_broadcast")
     return render(request, "dash/broadcast.html")
+
+
+# ---------------------------------------------------------------------------
+# Nenosiri: the logged-in admin changes their own password
+# ---------------------------------------------------------------------------
+@admin_required
+@require_http_methods(["GET", "POST"])
+def admin_change_password(request):
+    """Old password once, new password twice; the admin stays logged in."""
+    from django.contrib.auth import update_session_auth_hash
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError
+
+    from core.utils import ADMIN_SESSION_KEY
+
+    if request.method == "POST":
+        user = request.user
+        new = request.POST.get("new_password", "")
+        if not user.check_password(request.POST.get("old_password", "")):
+            messages.error(request, "Nenosiri la sasa si sahihi.")
+        elif new != request.POST.get("new_password2", ""):
+            messages.error(request, "Manenosiri mapya hayalingani.")
+        else:
+            try:
+                validate_password(new, user)
+            except ValidationError as exc:
+                messages.error(request, " ".join(exc.messages))
+            else:
+                user.set_password(new)
+                user.save(update_fields=["password"])
+                update_session_auth_hash(request, user)  # other devices are logged out, this one stays
+                request.session[ADMIN_SESSION_KEY] = user.pk
+                messages.success(request, "Nenosiri limebadilishwa.")
+        return redirect("admin_change_password")
+    return render(request, "dash/change_password.html")
