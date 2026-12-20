@@ -42,6 +42,13 @@ class CreditTests(TestCase):
         approve_request(req.pk, credits=n, admin=self.admin)
         self.reader.refresh_from_db()
 
+    def test_whatsapp_confirm_goes_to_payment_number(self):
+        self.client.force_login(self.reader)
+        page = self.client.get(reverse("buy_credits"))
+        self.assertContains(page, "https://wa.me/255621932919?text=")
+        self.assertContains(page, "0712345678")
+        self.assertNotContains(page, "754938633")
+
     def test_chapters_1_to_4_free_and_5_locked(self):
         for chapter in self.story.chapters.all():
             self.assertEqual(user_has_chapter_access(self.reader, chapter), chapter.order <= 4)

@@ -36,6 +36,8 @@
     {% if user.is_authenticated %}
       <p class="text-xs text-muted mt-2">Ombi litatumwa kwa namba ya akaunti yako: {{ user.phone }}</p>
       <button type="submit" class="block w-full text-center bg-action hover:bg-action-hover text-on-action font-semibold text-sm rounded-xl px-4 py-3 mt-6">Tuma Ombi</button>
+      <a href="https://wa.me/255621932919?text={{ "Nimelipia credits Qissa. Namba ya akaunti: "|add:user.phone|urlencode }}" target="_blank" rel="noopener" data-whatsapp-confirm data-account="{{ user.phone }}"
+        class="block w-full text-center border border-line dark:border-line font-semibold text-sm rounded-xl px-4 py-3 mt-3 hover:border-accent-line">Thibitisha malipo kwa WhatsApp: 0621 932 919</a>
     {% else %}
       <a href="{% url 'login' %}?next={{ request.path|urlencode }}" class="block text-center bg-action hover:bg-action-hover text-on-action font-semibold text-sm rounded-xl px-4 py-3 mt-6">Ingia ili kutuma ombi</a>
     {% endif %}
@@ -59,11 +61,18 @@
   function update() {
     var n = parseInt(input.value, 10);
     total.textContent = n > 0 ? (n * price).toLocaleString("en-US") : "0";
+    var wa = form.querySelector("[data-whatsapp-confirm]");
+    if (wa) {
+      var ref = form.querySelector("#reference").value.trim();
+      var msg = "Nimelipia credits " + (n > 0 ? n : 0) + " (TZS " + total.textContent + ") Qissa. Namba ya akaunti: " + wa.dataset.account + (ref ? ". Muamala: " + ref : "");
+      wa.href = "https://wa.me/255621932919?text=" + encodeURIComponent(msg);
+    }
   }
   form.querySelectorAll("[data-credit-quick]").forEach(function (btn) {
     btn.addEventListener("click", function () { input.value = btn.dataset.creditQuick; update(); });
   });
   input.addEventListener("input", update);
+  form.querySelector("#reference").addEventListener("input", update);
   update();
 })();
 </script>
